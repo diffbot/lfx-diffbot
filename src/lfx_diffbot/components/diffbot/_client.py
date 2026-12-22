@@ -4,6 +4,8 @@ Deliberately contains no Component classes: the bundle loader registers any
 Component subclass defined in a bundle file.
 """
 
+import logging
+import re
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Any
@@ -17,6 +19,34 @@ TOKEN_INFO = (
     "Your Diffbot API token. Store it as a Credential global variable named DIFFBOT_API_TOKEN "
     "(Settings → Global Variables) and select it here."
 )
+
+
+_TOKEN_QUERY_RE = re.compile(r"([?&]token=)[^&\s\"']+")
+
+
+class _TokenRedactingFilter(logging.Filter):
+    """Redact ``token=<value>`` query parameters from log records (httpx logs full request URLs at INFO)."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        try:
+            message = record.getMessage()
+        except Exception:  # never break logging
+            return True
+        redacted = _TOKEN_QUERY_RE.sub(r"\1***", message)
+        if redacted != message:
+            record.msg = redacted
+            record.args = None
+        return True
+
+
+def install_token_redacting_filter() -> None:
+    """Idempotently attach the redacting filter to the ``httpx`` logger."""
+    logger = logging.getLogger("httpx")
+    if not any(isinstance(f, _TokenRedactingFilter) for f in logger.filters):
+        logger.addFilter(_TokenRedactingFilter())
+
+
+install_token_redacting_filter()
 
 
 def require_token(value: Any) -> str:
@@ -65,6 +95,7 @@ def describe_error(exc: Exception, token: str = "") -> str:
 
 @asynccontextmanager
 async def diffbot_client(token: str) -> AsyncIterator[DiffbotAsync]:
+    install_token_redacting_filter()
     message = None
     try:
         async with DiffbotAsync(token=token) as client:
