@@ -73,7 +73,9 @@ def test_no_method_collides_with_base_component(cls_name):
     for out in cls.outputs:
         assert out.method not in BASE_ATTRS, f"{cls_name}.{out.method} shadows a base Component attribute"
     own_methods = {
-        k for k, v in vars(cls).items() if not k.startswith("__") and (inspect.isfunction(v) or inspect.iscoroutinefunction(v))
+        k
+        for k, v in vars(cls).items()
+        if not k.startswith("__") and (inspect.isfunction(v) or inspect.iscoroutinefunction(v))
     }
     assert not own_methods & BASE_ATTRS, own_methods & BASE_ATTRS
 

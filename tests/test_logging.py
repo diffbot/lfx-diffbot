@@ -50,6 +50,7 @@ async def test_extract_run_redacts_httpx_logs(diffbot_http, caplog):
     with caplog.at_level(logging.INFO, logger="httpx"):
         await comp.extract_markdown()
     assert TOKEN not in caplog.text
+    assert "token=***" in caplog.text
     for r in caplog.records:
         assert TOKEN not in r.getMessage()
 
@@ -61,5 +62,6 @@ async def test_dql_run_redacts_httpx_logs(diffbot_http, caplog):
     with caplog.at_level(logging.INFO, logger="httpx"):
         await comp.run_query()
     assert TOKEN not in caplog.text
+    assert "token=***" in caplog.text
     for r in caplog.records:
         assert TOKEN not in r.getMessage()
