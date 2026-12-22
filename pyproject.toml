@@ -1,0 +1,71 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "lfx-diffbot"
+version = "0.1.0rc0"
+description = "Diffbot web search, extraction, Knowledge Graph, and LLM components for Langflow."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Diffbot", email = "support@diffbot.com" }]
+requires-python = ">=3.10,<3.15"
+keywords = ["langflow", "lfx", "diffbot", "knowledge-graph", "web-search", "agents"]
+classifiers = [
+  "Development Status :: 4 - Beta",
+  "License :: OSI Approved :: MIT License",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+]
+dependencies = [
+  "lfx>=1.13,<2",
+  "diffbot>=3.4.1,<4",
+]
+
+[project.urls]
+Homepage = "https://github.com/diffbot/lfx-diffbot"
+Issues = "https://github.com/diffbot/lfx-diffbot/issues"
+
+[project.entry-points."langflow.extensions"]
+lfx-diffbot = "lfx_diffbot"
+
+[dependency-groups]
+dev = ["pytest>=8", "pytest-asyncio>=0.24", "ruff>=0.8", "pyright>=1.1.390"]
+
+[tool.uv]
+# Lock and test against Langflow 1.13.x stable; integration.yml separately tests latest lfx.
+constraint-dependencies = ["lfx<1.14"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/lfx_diffbot"]
+
+[tool.hatch.build.targets.sdist]
+include = ["/src", "/tests", "/README.md", "/LICENSE", "/pyproject.toml"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]
+markers = ["live: real Diffbot API calls; needs DIFFBOT_API_TOKEN"]
+addopts = "-m 'not live'"
+
+[tool.ruff]
+line-length = 120
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+ignore = ["E501"]
+
+[tool.pyright]
+include = ["src"]
+pythonVersion = "3.10"
+typeCheckingMode = "basic"
+# lfx inputs are dynamically-built models and components get attributes from inputs at runtime;
+# pyright cannot see either.
+reportCallIssue = false
+reportAttributeAccessIssue = false
+reportAssignmentType = false

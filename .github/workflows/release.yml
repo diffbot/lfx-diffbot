@@ -1,0 +1,102 @@
+name: Release
+
+# Triggered by pushing a version tag (e.g. v0.1.0rc0); also runnable manually
+# (workflow_dispatch) as a dry run that verifies and builds but never publishes.
+#
+#   verify -> build-dist -> publish-pypi -> github-release
+#
+# PyPI publishing uses trusted publishing (OIDC), so no API token is stored.
+# One-time setup (maintainer): on pypi.org add a pending publisher for project
+# `lfx-diffbot` with owner `diffbot`, repository `lfx-diffbot`, workflow
+# `release.yml`, and NO environment.
+#
+# Nothing publishes until a maintainer pushes a `v*` tag. Release candidates
+# (0.1.0rc0) come first; the final 0.1.0 needs Andrew's go.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+        with:
+          python-version: "3.12"
+      - run: uv sync --frozen
+      - run: uv run pytest
+      - run: uv run pyright
+      - run: uv run lfx extension validate src/lfx_diffbot
+      - name: Check pyproject / extension.json / tag versions agree
+        run: |
+          python3 - <<'PY'
+          import json, os, tomllib
+          py = tomllib.load(open("pyproject.toml", "rb"))["project"]["version"]
+          ext = json.load(open("src/lfx_diffbot/extension.json"))["version"]
+          assert py == ext, f"pyproject {py} != extension.json {ext}"
+          if os.environ["GITHUB_REF_TYPE"] == "tag":
+              tag = os.environ["GITHUB_REF_NAME"].removeprefix("v")
+              assert tag == py, f"tag {tag} != version {py}"
+          PY
+
+  build-dist:
+    needs: verify
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+        with:
+          python-version: "3.12"
+      - run: uv build
+      - run: uvx twine check --strict dist/*
+      - name: Check dist filenames
+        run: |
+          ver=$(python3 -c 'import tomllib;print(tomllib.load(open("pyproject.toml","rb"))["project"]["version"])')
+          ls dist
+          test -f "dist/lfx_diffbot-${ver}.tar.gz"
+          test -f "dist/lfx_diffbot-${ver}-py3-none-any.whl"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dist
+          path: dist/
+
+  publish-pypi:
+    if: github.ref_type == 'tag'
+    needs: build-dist
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: dist
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@release/v1
+
+  github-release:
+    if: github.ref_type == 'tag'
+    needs: publish-pypi
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: dist
+          path: dist/
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          flags=""
+          case "$GITHUB_REF_NAME" in *rc*|*a[0-9]*|*b[0-9]*|*.dev*) flags="--prerelease";; esac
+          gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --generate-notes $flags
