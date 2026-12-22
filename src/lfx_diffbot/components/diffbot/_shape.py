@@ -117,7 +117,10 @@ def entities_to_data(response: Any, kind: str, *, full_records: bool, include_te
             payload = trim_person(entity)
         else:
             payload = trim_article(entity, include_text=include_text)
-        text = render_text(kind, payload if not full_records else _as_shaped(kind, entity))
+        summary = render_text(kind, payload if not full_records else _as_shaped(kind, entity))
+        # Articles may carry their body under "text"; keep it after the summary instead of overwriting it.
+        body = payload.get("text") if isinstance(payload.get("text"), str) else ""
+        text = "\n\n".join(x for x in (summary, body) if x)
         rows.append(Data(data={**payload, "text": text or json.dumps(payload)[:500]}))
     return rows
 

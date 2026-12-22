@@ -57,7 +57,9 @@ class DiffbotDqlQuery(Component):
         rows = []
         for item in response.get("data") or []:
             entity = item.get("entity", item) if isinstance(item, dict) else {}
-            text = entity.get("name") or entity.get("title") or json.dumps(entity)[:500]
+            body = entity.get("text") if isinstance(entity.get("text"), str) else ""
+            label = entity.get("name") or entity.get("title") or ""
+            text = "\n\n".join(x for x in (label, body) if x) or json.dumps(entity)[:500]
             rows.append(Data(data={**entity, "text": text}))
         self.status = f"{len(rows)} of {response.get('hits', len(rows))} hits"
         return rows

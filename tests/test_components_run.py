@@ -152,7 +152,9 @@ async def test_news_search(diffbot_http):
     assert body["size"] == 3
     assert body["from"] == 2
     assert rows[0].data["date"] == "d2026-01-01"
-    assert len(rows[0].data["text"]) == 4000 or rows[0].data["text"].startswith("T")
+    assert rows[0].data["text"].startswith("T")
+    assert rows[0].data["text"].endswith("b" * 4000)
+    assert "b" * 4001 not in rows[0].data["text"]
     assert isinstance(await comp.search_news_dataframe(), DataFrame)
 
 
