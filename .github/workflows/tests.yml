@@ -1,0 +1,70 @@
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.11", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+        with:
+          python-version: ${{ matrix.python-version }}
+      - run: uv sync --frozen
+      - run: uv run pytest
+      # Static check only; do not pass --execute-imports in CI.
+      - run: uv run lfx extension validate src/lfx_diffbot
+
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+        with:
+          python-version: "3.12"
+      - run: uv sync --frozen
+      - run: uv run ruff check .
+      - run: uv run ruff format --check .
+      - run: uv run pyright
+
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+        with:
+          python-version: "3.12"
+      - run: uv build
+      - run: uvx twine check --strict dist/*
+      - name: Check version sync
+        run: |
+          python3 - <<'PY'
+          import json, tomllib
+          py = tomllib.load(open("pyproject.toml", "rb"))["project"]["version"]
+          ext = json.load(open("src/lfx_diffbot/extension.json"))["version"]
+          assert py == ext, f"pyproject {py} != extension.json {ext}"
+          PY
+      - name: Check wheel contents
+        run: |
+          python3 - <<'PY'
+          import glob, zipfile
+          names = zipfile.ZipFile(glob.glob("dist/*.whl")[0]).namelist()
+          base = "lfx_diffbot/components/diffbot/"
+          need = ["lfx_diffbot/extension.json"] + [
+              base + f"{n}.py"
+              for n in ["web_search", "extract", "org_search", "person_search", "news_search", "dql_query", "llm_ask", "_client", "_dql", "_shape"]
+          ]
+          missing = [n for n in need if n not in names]
+          assert not missing, f"missing from wheel: {missing}"
+          PY

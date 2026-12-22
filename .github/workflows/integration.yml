@@ -1,0 +1,48 @@
+name: Integration
+
+# Install smoke test against Langflow 1.13.x, plus a compatibility run against the latest lfx.
+# Runs on pushes to main, manual dispatch, and the 1st and 15th of each month.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  schedule:
+    - cron: "17 14 1,15 * *"
+
+permissions:
+  contents: read
+
+jobs:
+  install-smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+        with:
+          python-version: "3.12"
+      - run: uv build --wheel
+      - run: uv venv /tmp/smoke
+      - run: uv pip install --python /tmp/smoke/bin/python "langflow==1.13.*" dist/*.whl
+      - run: /tmp/smoke/bin/lfx extension list --format json > list.json
+      - name: Assert the bundle is discovered
+        run: |
+          python3 - <<'PY'
+          import json
+          data = json.load(open("list.json"))
+          entries = data if isinstance(data, list) else data.get("extensions", data)
+          found = [e for e in entries if e.get("id") == "lfx-diffbot"]
+          assert found, f"lfx-diffbot not found in {data}"
+          assert "diffbot" in json.dumps(found[0]), found[0]
+          PY
+
+  latest-lfx:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+        with:
+          python-version: "3.12"
+      - run: uv sync --frozen
+      - run: uv pip install --upgrade --prerelease allow "lfx<2"
+      - run: uv run --no-sync pytest
+      - run: uv run --no-sync lfx extension validate src/lfx_diffbot
