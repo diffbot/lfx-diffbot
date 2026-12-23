@@ -20,7 +20,7 @@ All components are read-only and work on the canvas and in Agent Tool Mode.
 
 ## Requirements
 
-Langflow 1.13.x (`lfx>=1.13,<2`) and Python 3.10–3.13.
+Langflow 1.13.x–1.14.x and later 1.x releases (`lfx>=1.13,<2`; tested on 1.13.5 and 1.14.1) and Python 3.10–3.13.
 
 ## Install
 
@@ -34,7 +34,7 @@ lfx extension list             # should show lfx-diffbot, bundle diffbot, slot @
 **Docker:** build a derived image:
 
 ```dockerfile
-FROM langflowai/langflow:1.13.5
+FROM langflowai/langflow:1.14.1
 RUN uv pip install lfx-diffbot
 ```
 

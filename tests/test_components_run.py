@@ -71,7 +71,7 @@ async def test_extract_markdown_and_clip(diffbot_http):
     req = diffbot_http.last
     assert req.url.host == "api.diffbot.com"
     assert req.url.params["mode"] == "llm"
-    data = await comp.extract_data()
+    data = await comp.extract_page()
     assert isinstance(data, Data)
     assert data.data["humanLanguage"] == "en"
     assert data.data["page_type"] == "analyze"
@@ -187,3 +187,11 @@ async def test_ask_json_schema(diffbot_http):
     assert data.data == {"a": 1}
     assert "response_format" in json.loads(diffbot_http.last.content)
     assert json.loads((await comp.get_answer()).text) == {"a": 1}
+
+
+async def test_extract_through_component_lifecycle(diffbot_http):
+    diffbot_http.routes["/v3/analyze"] = {"objects": [{"title": "T", "pageUrl": "https://x.com", "content": "body"}]}
+    comp = _make(DiffbotExtract, url="x.com", page_type="analyze", fetch_timeout_ms=30000, max_characters=0)
+    results, _artifacts = await comp._build_results()
+    assert isinstance(results["data"], Data)
+    assert isinstance(results["content"], Message)

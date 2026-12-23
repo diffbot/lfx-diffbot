@@ -3,10 +3,13 @@ from pathlib import Path
 
 import pytest
 from lfx.custom.custom_component.component import Component
+from lfx.custom.custom_component.custom_component import CustomComponent
 from lfx.io import SecretStrInput
 
 import lfx_diffbot as pkg
 from lfx_diffbot.components.diffbot import _client
+
+BASE_ATTRS = set(dir(Component)) | set(dir(CustomComponent))
 
 EXPECTED = {
     "DiffbotWebSearch": {"query"},
@@ -62,3 +65,21 @@ def test_no_env_or_credentials_access():
         assert "os.environ" not in text, path
         assert "getenv" not in text, path
         assert ".diffbot/credentials" not in text, path
+
+
+@pytest.mark.parametrize("cls_name", sorted(EXPECTED))
+def test_no_method_collides_with_base_component(cls_name):
+    cls = getattr(pkg, cls_name)
+    for out in cls.outputs:
+        assert out.method not in BASE_ATTRS, f"{cls_name}.{out.method} shadows a base Component attribute"
+    own_methods = {
+        k
+        for k, v in vars(cls).items()
+        if not k.startswith("__") and (inspect.isfunction(v) or inspect.iscoroutinefunction(v))
+    }
+    assert not own_methods & BASE_ATTRS, own_methods & BASE_ATTRS
+
+
+def test_extract_does_not_override_base_extract_data():
+    if hasattr(Component, "extract_data"):
+        assert pkg.DiffbotExtract.extract_data is Component.extract_data

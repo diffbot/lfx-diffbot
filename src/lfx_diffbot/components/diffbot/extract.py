@@ -80,7 +80,7 @@ class DiffbotExtract(Component):
 
     outputs = [
         Output(display_name="Markdown", name="content", method="extract_markdown"),
-        Output(display_name="Data", name="data", method="extract_data", tool_mode=False),
+        Output(display_name="Data", name="data", method="extract_page", tool_mode=False),
     ]
 
     async def _extract(self) -> tuple[str, dict[str, Any]]:
@@ -122,6 +122,6 @@ class DiffbotExtract(Component):
         body, _ = await self._extract()
         return Message(text=body)
 
-    async def extract_data(self) -> Data:
+    async def extract_page(self) -> Data:
         body, meta = await self._extract()
         return Data(data={"text": body, **meta})

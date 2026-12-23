@@ -38,7 +38,7 @@ dev = ["pytest>=8", "pytest-asyncio>=0.24", "ruff>=0.8", "pyright>=1.1.390"]
 
 [tool.uv]
 # Lock and test against Langflow 1.13.x stable; integration.yml separately tests latest lfx.
-constraint-dependencies = ["lfx<1.14"]
+constraint-dependencies = ["lfx<2"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/lfx_diffbot"]
