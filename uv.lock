@@ -11,7 +11,7 @@ resolution-markers = [
 ]
 
 [manifest]
-constraints = [{ name = "lfx", specifier = "<1.14" }]
+constraints = [{ name = "lfx", specifier = "<2" }]
 
 [[package]]
 name = "a2wsgi"
