@@ -1,6 +1,7 @@
 import ipaddress
 import json
 import re
+import socket
 import unicodedata
 from typing import Any
 from urllib.parse import urlsplit
@@ -33,6 +34,19 @@ _SCHEME_WITH_AUTHORITY = re.compile(r"[a-z][a-z0-9+.-]*://", re.IGNORECASE)
 _SCHEME_ONLY = re.compile(r"[a-z][a-z0-9+.-]*:(?![0-9]+(?:[/?#]|$))", re.IGNORECASE)
 
 
+def _ip_address(host: str) -> ipaddress.IPv4Address | ipaddress.IPv6Address | None:
+    """The address an IP host stands for, or None for a host name. Does no DNS lookups."""
+    try:
+        ip = ipaddress.ip_address(host)
+    except ValueError:
+        try:  # shorthand IPv4: 127.1, 2130706433, 0x7f000001, 017700000001
+            ip = ipaddress.IPv4Address(socket.inet_aton(host))
+        except (OSError, ValueError):
+            return None
+    # Judge ::ffff:a.b.c.d by its IPv4 address; Python versions disagree about is_global for it.
+    return getattr(ip, "ipv4_mapped", None) or ip
+
+
 def _validate_url(value: Any) -> str:
     """Return ``value`` as an absolute http(s) URL, or raise a friendly error. Does no DNS lookups."""
     url = (value or "").strip() if isinstance(value, str) else ""
@@ -63,11 +77,9 @@ def _validate_url(value: Any) -> str:
     if len(url) > 2048:
         msg = "The URL is too long (max 2048 characters)."
         raise ValueError(msg)
-    try:
-        public = ipaddress.ip_address(host).is_global
-    except ValueError:  # a host name, not an IP address
-        public = host != "localhost" and not host.endswith(".localhost")
-    if not public:
+    ip = _ip_address(host)
+    is_local_name = host == "localhost" or host.endswith(".localhost")
+    if is_local_name or (ip is not None and not ip.is_global):
         msg = "The URL must point to a public host, not localhost or a private address."
         raise ValueError(msg)
     return url
