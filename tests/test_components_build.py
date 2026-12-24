@@ -77,9 +77,15 @@ def test_no_method_collides_with_base_component(cls_name):
         for k, v in vars(cls).items()
         if not k.startswith("__") and (inspect.isfunction(v) or inspect.iscoroutinefunction(v))
     }
+    own_methods -= {"_pre_run_setup"}  # lfx's per-run hook, overridden on purpose
     assert not own_methods & BASE_ATTRS, own_methods & BASE_ATTRS
 
 
 def test_extract_does_not_override_base_extract_data():
     if hasattr(Component, "extract_data"):
         assert pkg.DiffbotExtract.extract_data is Component.extract_data
+
+
+def test_news_has_no_offset_and_extract_is_capped_by_default():
+    assert "offset" not in {i.name for i in pkg.DiffbotNewsSearch.inputs}
+    assert {i.name: i for i in pkg.DiffbotExtract.inputs}["max_characters"].value == 20_000
