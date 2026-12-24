@@ -1,12 +1,17 @@
 """Injection-safe DQL builders (pure functions)."""
 
 import re
-from datetime import date
+from datetime import date, timedelta
 from typing import Any
+
+from lfx_diffbot.components.diffbot._client import whole_number
 
 OWNERSHIP_OPTIONS = ["Any", "Public", "Private"]
 LANGUAGES = ["Any", "en", "de", "fr", "es", "it", "pt", "nl", "ja", "zh", "ru", "ar", "ko"]
 MAX_VALUE_LENGTH = 200
+# The default Article index covers about 6 months; dates older than this need the archive.
+ARCHIVE_AFTER_DAYS = 150
+_COMPANY_SUFFIXES = {"inc", "llc", "ltd", "corp", "co", "gmbh"}
 _CONTROL = re.compile(r"[\x00-\x1f\x7f]")
 
 
@@ -52,21 +57,35 @@ def validate_language(value: str) -> str:
 
 
 def split_terms(value: str, label: str, limit: int = 5) -> list[str]:
-    terms = [t.strip() for t in value.split(",") if t.strip()]
+    terms: list[str] = []
+    for part in (t.strip() for t in value.split(",")):
+        if not part:
+            continue
+        # "Acme, Inc." is one company name, not two terms.
+        if terms and part.replace(".", "").lower() in _COMPANY_SUFFIXES:
+            terms[-1] = f"{terms[-1]}, {part}"
+        else:
+            terms.append(part)
     if len(terms) > limit:
         msg = f"{label} accepts at most {limit} comma-separated terms."
         raise ValueError(msg)
     return terms
 
 
+def today() -> date:
+    return date.today()
+
+
+def needs_archive(*dates: str) -> bool:
+    """True when any of the (already validated) ``YYYY-MM-DD`` dates is older than the default index."""
+    cutoff = today() - timedelta(days=ARCHIVE_AFTER_DAYS)
+    return any(_set(d) and date.fromisoformat(d.strip()) < cutoff for d in dates)
+
+
 def _number(value: Any, label: str, maximum: float) -> int | None:
-    if value in (None, 0, ""):
+    if not isinstance(value, bool) and value in (None, 0, ""):
         return None
-    try:
-        number = int(value)
-    except (TypeError, ValueError):
-        msg = f"{label} must be a whole number."
-        raise ValueError(msg) from None
+    number = whole_number(value, label)
     if number < 0 or number > maximum:
         msg = f"{label} must be between 0 and {int(maximum)}."
         raise ValueError(msg)

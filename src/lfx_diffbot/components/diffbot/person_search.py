@@ -8,10 +8,13 @@ from lfx_diffbot.components.diffbot._client import (
     TOKEN_INFO,
     bounded_int,
     diffbot_client,
+    require_list,
     require_token,
+    reset_shared_results,
+    shared_result,
 )
 from lfx_diffbot.components.diffbot._dql import build_person_query
-from lfx_diffbot.components.diffbot._shape import entities_to_data
+from lfx_diffbot.components.diffbot._shape import count_label, entities_to_data
 
 
 class DiffbotPersonSearch(Component):
@@ -46,6 +49,9 @@ class DiffbotPersonSearch(Component):
         Output(display_name="Table", name="dataframe", method="search_people_dataframe", tool_mode=False),
     ]
 
+    def _pre_run_setup(self):
+        reset_shared_results(self)
+
     async def search_people(self) -> list[Data]:
         query = build_person_query(
             person_name=self.person_name,
@@ -56,10 +62,23 @@ class DiffbotPersonSearch(Component):
         )
         size = bounded_int(self.max_results, label="Max Results", minimum=1, maximum=100, default=10)
         offset = bounded_int(self.offset, label="Offset", minimum=0, maximum=10000, default=0)
-        async with diffbot_client(require_token(self.api_key)) as client:
-            response = await client.dql(query, size=size, from_=offset)
-        rows = entities_to_data(response, "person", full_records=bool(self.full_records))
-        self.status = f"{len(rows)} results\n{query}"
+        full_records = bool(self.full_records)
+        token = require_token(self.api_key)
+
+        async def fetch() -> tuple[list[Data], int]:
+            async with diffbot_client(token) as client:
+                response = await client.dql(query, size=size, from_=offset)
+                items = require_list(response, "data")
+            return entities_to_data(
+                items,
+                "person",
+                full_records=full_records,
+                employer=self.employer or "",
+                job_title=self.job_title or "",
+            )
+
+        rows, total = await shared_result(self, (token, query, size, offset, full_records), fetch)
+        self.status = f"{count_label(len(rows), total)}\n{query}"
         return rows
 
     async def search_people_dataframe(self) -> DataFrame:

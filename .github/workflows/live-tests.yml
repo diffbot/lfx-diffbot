@@ -1,29 +1,54 @@
 name: Live tests
 
-# Real-API tests (`pytest -m live`). Deliberately never run on pull requests,
-# so a fork or PR can neither spend credits nor reach the secret.
+# Real-API tests (`pytest -m live`).
+# Never add pull_request or pull_request_target: this workflow reads a token.
 on:
   push:
     branches: [main]
   workflow_dispatch:
   schedule:
-    - cron: "17 14 1,15 * *"
+    - cron: "17 14 1,15 * *" # 1st and 15th of each month
 
 permissions:
   contents: read
 
+concurrency:
+  group: live-tests
+  cancel-in-progress: false
+
 jobs:
   live:
+    if: github.repository == 'diffbot/lfx-diffbot'
     runs-on: ubuntu-latest
-    concurrency:
-      group: live-tests
-      cancel-in-progress: false
-    env:
-      DIFFBOT_API_TOKEN: ${{ secrets.DIFFBOT_API_TOKEN }}
+    timeout-minutes: 15
     steps:
+      # Without the secret, push and schedule runs skip (so main stays green until it is added);
+      # a manual run fails.
+      - name: Check for a live token
+        id: token
+        env:
+          DIFFBOT_API_TOKEN: ${{ secrets.DIFFBOT_API_TOKEN }}
+        run: |
+          if [ -n "$DIFFBOT_API_TOKEN" ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          elif [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
+            echo "::error::DIFFBOT_API_TOKEN is not set for this repository."
+            exit 1
+          else
+            echo "::warning::DIFFBOT_API_TOKEN is not set for this repository; live tests did NOT run."
+          fi
       - uses: actions/checkout@v7
+        if: steps.token.outputs.present == 'true'
+        with:
+          persist-credentials: false
       - uses: astral-sh/setup-uv@v7
+        if: steps.token.outputs.present == 'true'
         with:
           python-version: "3.12"
       - run: uv sync --frozen
-      - run: uv run pytest -m live -v
+        if: steps.token.outputs.present == 'true'
+      - name: Live smoke tests
+        if: steps.token.outputs.present == 'true'
+        env:
+          DIFFBOT_API_TOKEN: ${{ secrets.DIFFBOT_API_TOKEN }}
+        run: uv run pytest -m live -v tests/live
