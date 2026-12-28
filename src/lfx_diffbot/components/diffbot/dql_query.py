@@ -10,8 +10,12 @@ from lfx_diffbot.components.diffbot._client import (
     TOKEN_INFO,
     bounded_int,
     diffbot_client,
+    require_list,
     require_token,
+    reset_shared_results,
+    shared_result,
 )
+from lfx_diffbot.components.diffbot._shape import as_text, count_label, entities, limit_records
 
 
 class DiffbotDqlQuery(Component):
@@ -34,13 +38,22 @@ class DiffbotDqlQuery(Component):
             tool_mode=True,
         ),
         IntInput(name="max_results", display_name="Max Results", value=10, advanced=True, info="1 to 1000."),
-        IntInput(name="offset", display_name="Offset", value=0, advanced=True, info="Number of results to skip."),
+        IntInput(
+            name="offset",
+            display_name="Offset",
+            value=0,
+            advanced=True,
+            info="Number of results to skip. The API does not support this for type:Article queries.",
+        ),
     ]
 
     outputs = [
         Output(display_name="Results", name="results", method="run_query"),
         Output(display_name="Table", name="dataframe", method="run_query_dataframe", tool_mode=False),
     ]
+
+    def _pre_run_setup(self):
+        reset_shared_results(self)
 
     async def run_query(self) -> list[Data]:
         query = (self.dql_query or "").strip()
@@ -52,16 +65,26 @@ class DiffbotDqlQuery(Component):
             raise ValueError(msg)
         size = bounded_int(self.max_results, label="Max Results", minimum=1, maximum=1000, default=10)
         offset = bounded_int(self.offset, label="Offset", minimum=0, maximum=10000, default=0)
-        async with diffbot_client(require_token(self.api_key)) as client:
-            response = await client.dql(query, size=size, from_=offset)
-        rows = []
-        for item in response.get("data") or []:
-            entity = item.get("entity", item) if isinstance(item, dict) else {}
-            body = entity.get("text") if isinstance(entity.get("text"), str) else ""
-            label = entity.get("name") or entity.get("title") or ""
-            text = "\n\n".join(x for x in (label, body) if x) or json.dumps(entity)[:500]
-            rows.append(Data(data={**entity, "text": text}))
-        self.status = f"{len(rows)} of {response.get('hits', len(rows))} hits"
+        token = require_token(self.api_key)
+
+        async def fetch() -> tuple[list[Data], int, int]:
+            async with diffbot_client(token) as client:
+                response = await client.dql(query, size=size, from_=offset)
+                items = require_list(response, "data")
+            records = []
+            for entity in entities(items):
+                body = as_text(entity.get("text")) or ""
+                label = as_text(entity.get("name")) or as_text(entity.get("title")) or ""
+                text = "\n\n".join(x for x in (label, body) if x) or json.dumps(entity)[:500]
+                records.append({**entity, "text": text})
+            rows = limit_records(records)
+            return rows, len(records), response.get("hits", len(records))
+
+        rows, total, hits = await shared_result(self, (token, query, size, offset), fetch)
+        if len(rows) < total:
+            self.status = f"{count_label(len(rows), total, 'rows')}; {hits} hits"
+        else:
+            self.status = f"{len(rows)} of {hits} hits"
         return rows
 
     async def run_query_dataframe(self) -> DataFrame:

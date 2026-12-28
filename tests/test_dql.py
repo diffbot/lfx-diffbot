@@ -1,5 +1,6 @@
 import pytest
 
+from lfx_diffbot.components.diffbot._client import bounded_int
 from lfx_diffbot.components.diffbot._dql import (
     build_news_query,
     build_organization_query,
@@ -128,3 +129,24 @@ def test_news_rejects(kwargs):
 def test_helpers():
     assert validate_date("2026-01-05", "d") == "2026-01-05"
     assert split_terms("a, ,b", "m") == ["a", "b"]
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        ("Acme, Inc.", ["Acme, Inc."]),
+        ("Acme, L.L.C., Globex, GmbH", ["Acme, L.L.C.", "Globex, GmbH"]),
+        ("Acme,Co", ["Acme, Co"]),
+        ("Inc, Acme", ["Inc", "Acme"]),
+    ],
+)
+def test_company_suffix_stays_with_name(raw, expected):
+    assert split_terms(raw, "m") == expected
+
+
+@pytest.mark.parametrize("bad", [float("inf"), float("nan"), True, False, 1.9])
+def test_numbers_are_not_coerced(bad):
+    with pytest.raises(ValueError, match="whole number"):
+        build_organization_query(min_employees=bad)
+    with pytest.raises(ValueError, match="whole number"):
+        bounded_int(bad, label="Max Results", minimum=0, maximum=10, default=1)

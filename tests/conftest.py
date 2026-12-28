@@ -1,4 +1,3 @@
-import functools
 import json
 
 import diffbot
@@ -38,10 +37,12 @@ class Recorder:
 @pytest.fixture
 def diffbot_http(monkeypatch):
     rec = Recorder()
-    monkeypatch.setattr(
-        CLIENT_PATH,
-        functools.partial(diffbot.DiffbotAsync, transport=httpx.MockTransport(rec), retry=False),
-    )
+
+    def client(**kwargs):
+        # Override the component's retry policy so error tests send one request and do not sleep.
+        return diffbot.DiffbotAsync(**{**kwargs, "transport": httpx.MockTransport(rec), "retry": False})
+
+    monkeypatch.setattr(CLIENT_PATH, client)
     return rec
 
 

@@ -1,6 +1,6 @@
 name: Integration
 
-# Install smoke test against Langflow 1.13.x, plus a compatibility run against the latest lfx.
+# Install smoke test against Langflow 1.13.x and 1.14.x, plus compatibility runs against newer lfx.
 # Runs on pushes to main, manual dispatch, and the 1st and 15th of each month.
 on:
   push:
@@ -15,14 +15,21 @@ permissions:
 jobs:
   install-smoke:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        langflow: ["1.13.*", "1.14.*"]
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: astral-sh/setup-uv@v7
         with:
           python-version: "3.12"
       - run: uv build --wheel
       - run: uv venv /tmp/smoke
-      - run: uv pip install --python /tmp/smoke/bin/python "langflow==1.13.*" dist/*.whl
+      - run: uv pip install --python /tmp/smoke/bin/python "langflow==${{ matrix.langflow }}" dist/*.whl
       - run: /tmp/smoke/bin/lfx extension list --format json > list.json
       - name: Assert the bundle is discovered
         run: |
@@ -34,11 +41,40 @@ jobs:
           assert found, f"lfx-diffbot not found in {data}"
           assert "diffbot" in json.dumps(found[0]), found[0]
           PY
+      - name: Build every component's frontend node
+        run: |
+          /tmp/smoke/bin/python - <<'PY'
+          import lfx_diffbot
 
-  latest-lfx:
+          names = [n for n in lfx_diffbot.__all__ if n != "__version__"]
+          assert len(names) == 7, names
+          for name in names:
+              assert getattr(lfx_diffbot, name)().to_frontend_node()
+          PY
+
+  latest-lfx-stable:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v7
+        with:
+          python-version: "3.12"
+      - run: uv sync --frozen
+      - run: uv pip install --upgrade "lfx<2"
+      - run: uv run --no-sync pytest
+      - run: uv run --no-sync lfx extension validate src/lfx_diffbot
+
+  latest-lfx-prerelease:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: astral-sh/setup-uv@v7
         with:
           python-version: "3.12"
